@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Timer">
+<meta name="theme-color" content="#111111">
+<title>Visual Timer</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@200;300;400;500&family=JetBrains+Mono:wght@200;300;400&display=swap');
+
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box;}
+:root{
+  --text:rgba(255,255,255,.90);
+  --dim:rgba(255,255,255,.38);
+  --glass:rgba(255,255,255,.07);
+  --border:rgba(255,255,255,.11);
+  --sat:env(safe-area-inset-top,0px);
+  --sar:env(safe-area-inset-right,0px);
+  --sab:env(safe-area-inset-bottom,0px);
+  --sal:env(safe-area-inset-left,0px);
+}
+html,body{
+  width:100%;height:100%;overflow:hidden;
+  font-family:'Inter',sans-serif;color:var(--text);
+  touch-action:none;-webkit-tap-highlight-color:transparent;
+  background:#111;
+}
+
+/* ── background ── */
+#bg{
+  position:fixed;inset:0;z-index:0;
+  background:linear-gradient(160deg,#1a1a1a 0%,#2e2e2e 50%,#111 100%);
+}
+#bg-ov{position:fixed;inset:0;z-index:1;background:rgba(0,0,0,.25);pointer-events:none;}
+
+/* ── layout ── */
+#page{
+  position:relative;z-index:2;
+  width:100vw;height:100vh;
+  display:flex;align-items:center;justify-content:center;
+  gap:clamp(20px,4vw,56px);
+  padding-top:max(var(--sat),8px);
+  padding-bottom:max(var(--sab),8px);
+  padding-left:max(var(--sal),8px);
+  padding-right:max(var(--sar),8px);
+}
+
+/* ── back button ── */
+#back-btn{
+  position:fixed;
+  top:max(var(--sat),10px);
+  left:max(var(--sal),12px);
+  z-index:200;
+  display:flex;align-items:center;gap:5px;
+  padding:5px 10px 5px 7px;
+  background:rgba(255,255,255,.08);
+  border:1px solid var(--border);border-radius:20px;
+  font-family:'Inter',sans-serif;font-size:12px;font-weight:400;
+  color:rgba(255,255,255,.65);cursor:pointer;
+  backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+  transition:background .2s;
+}
+#back-btn:hover{background:rgba(255,255,255,.14);}
+#back-btn svg{opacity:.7;}
+
+/* ── timer face ── */
+#timer-wrap{
+  position:relative;
+  width:min(80vw,80vh,520px);
+  aspect-ratio:1;
+  flex-shrink:0;
+  cursor:pointer;
+  /* prevent text selection while dragging */
+  user-select:none;-webkit-user-select:none;
+}
+#timer-svg{
+  width:100%;height:100%;
+  filter:drop-shadow(0 8px 40px rgba(0,0,0,.5));
+  overflow:visible;
+}
+
+/* sector fill color */
+.sector-fill{fill:rgba(255,255,255,.18);transition:fill .2s;}
+#timer-wrap.running .sector-fill{fill:rgba(255,255,255,.22);}
+#timer-wrap.done    .sector-fill{fill:rgba(255,255,255,.05);}
+
+/* tick marks */
+.tick-maj{stroke:rgba(255,255,255,.45);stroke-width:2.5;stroke-linecap:round;}
+.tick-min{stroke:rgba(255,255,255,.18);stroke-width:1.2;stroke-linecap:round;}
+
+/* minute labels */
+.tick-label{
+  font-family:'Inter',sans-serif;font-size:13px;font-weight:300;
+  fill:rgba(255,255,255,.55);text-anchor:middle;dominant-baseline:central;
+}
+
+/* center time display */
+#center-time{
+  position:absolute;inset:0;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  pointer-events:none;
+}
+#time-big{
+  font-family:'JetBrains Mono',monospace;
+  font-size:clamp(28px,8vw,64px);
+  font-weight:200;letter-spacing:.04em;
+  color:rgba(255,255,255,.92);line-height:1;
+}
+#time-label{
+  font-size:clamp(10px,1.8vw,14px);font-weight:300;letter-spacing:.18em;
+  text-transform:uppercase;color:var(--dim);margin-top:4px;
+}
+
+/* ── right controls ── */
+#controls{
+  display:flex;flex-direction:column;
+  align-items:center;gap:clamp(10px,2vh,18px);
+  flex-shrink:0;
+}
+
+/* preset buttons */
+#presets{
+  display:flex;flex-direction:column;gap:clamp(6px,1.2vh,10px);
+  width:clamp(80px,14vw,120px);
+}
+.pre-btn{
+  width:100%;height:clamp(30px,5.5vh,42px);
+  border:1px solid var(--border);border-radius:12px;
+  background:var(--glass);
+  font-family:'JetBrains Mono',monospace;
+  font-size:clamp(11px,2vh,15px);font-weight:300;
+  color:rgba(255,255,255,.7);
+  cursor:pointer;
+  transition:background .15s,border-color .15s;
+  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+}
+.pre-btn:hover,.pre-btn:active{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.25);}
+
+/* main action button */
+#action-btn{
+  width:clamp(80px,14vw,120px);height:clamp(44px,8vh,58px);
+  border:none;border-radius:16px;
+  background:rgba(255,255,255,.85);color:#111;
+  font-family:'Inter',sans-serif;font-size:clamp(13px,2.2vh,16px);font-weight:500;
+  cursor:pointer;letter-spacing:.03em;
+  transition:transform .1s,opacity .15s,background .2s;
+}
+#action-btn:active{transform:scale(.94);opacity:.8;}
+#action-btn.running{background:rgba(255,255,255,.15);color:rgba(255,255,255,.75);border:1px solid var(--border);}
+
+#reset-btn{
+  font-size:clamp(10px,1.6vh,12px);color:var(--dim);
+  background:none;border:none;cursor:pointer;
+  font-family:'Inter',sans-serif;text-decoration:underline;letter-spacing:.04em;
+}
+
+/* ── done flash ── */
+@keyframes flash{0%,100%{opacity:1}50%{opacity:.2}}
+#timer-wrap.done #time-big{animation:flash 1s ease infinite;}
+</style>
+</head>
+<body>
+
+<div id="bg"></div>
+<div id="bg-ov"></div>
+
+<!-- back to clock -->
+<button id="back-btn" onclick="location.href='index.html'">
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+  Clock
+</button>
+
+<div id="page">
+
+  <!-- Timer face -->
+  <div id="timer-wrap">
+    <svg id="timer-svg" viewBox="0 0 400 400">
+      <!-- outer ring -->
+      <circle cx="200" cy="200" r="192" fill="rgba(255,255,255,.04)" stroke="rgba(255,255,255,.10)" stroke-width="1.5"/>
+      <!-- sector (remaining time) -->
+      <path id="sector" class="sector-fill" d=""/>
+      <!-- tick marks + labels drawn by JS -->
+      <g id="ticks-g"></g>
+      <!-- drag handle ring -->
+      <circle id="handle-ring" cx="200" cy="8" r="10"
+        fill="rgba(255,255,255,.25)" stroke="rgba(255,255,255,.5)" stroke-width="1.5"/>
+      <!-- center cap -->
+      <circle cx="200" cy="200" r="16" fill="rgba(255,255,255,.15)" stroke="rgba(255,255,255,.2)" stroke-width="1"/>
+      <circle cx="200" cy="200" r="5"  fill="rgba(255,255,255,.7)"/>
+    </svg>
+    <div id="center-time">
+      <div id="time-big">60:00</div>
+      <div id="time-label">touch to set</div>
+    </div>
+  </div>
+
+  <!-- Controls -->
+  <div id="controls">
+    <div id="presets">
+      <button class="pre-btn" data-min="5">5 min</button>
+      <button class="pre-btn" data-min="10">10 min</button>
+      <button class="pre-btn" data-min="15">15 min</button>
+      <button class="pre-btn" data-min="25">25 min</button>
+      <button class="pre-btn" data-min="45">45 min</button>
+      <button class="pre-btn" data-min="60">60 min</button>
+    </div>
+    <button id="action-btn">Start</button>
+    <button id="reset-btn">Reset</button>
+  </div>
+
+</div>
+
+<script>
+// ════════════════════════════════════
+//  CONSTANTS
+// ════════════════════════════════════
+const CX=200, CY=200, R=170;  // SVG centre & sector radius
+const MAX_SEC = 60*60;         // 60 minutes max
+
+// ════════════════════════════════════
+//  BUILD TICK MARKS & LABELS
+// ════════════════════════════════════
+(function(){
+  const g = document.getElementById('ticks-g');
+  const LABELS=[0,5,10,15,20,25,30,35,40,45,50,55,60];
+  for(let i=0;i<60;i++){
+    // angle: 0=top, clockwise
+    const ang = (i/60)*2*Math.PI - Math.PI/2;
+    const maj = i%5===0;
+    const r1 = maj ? R-2  : R+4;
+    const r2 = maj ? R+14 : R+10;
+    const x1=CX+r1*Math.cos(ang), y1=CY+r1*Math.sin(ang);
+    const x2=CX+r2*Math.cos(ang), y2=CY+r2*Math.sin(ang);
+    const line=document.createElementNS('http://www.w3.org/2000/svg','line');
+    line.setAttribute('x1',x1);line.setAttribute('y1',y1);
+    line.setAttribute('x2',x2);line.setAttribute('y2',y2);
+    line.setAttribute('class',maj?'tick-maj':'tick-min');
+    g.appendChild(line);
+    if(maj){
+      const lr=R+28;
+      const tx=CX+lr*Math.cos(ang), ty=CY+lr*Math.sin(ang);
+      const txt=document.createElementNS('http://www.w3.org/2000/svg','text');
+      txt.setAttribute('x',tx);txt.setAttribute('y',ty);
+      txt.setAttribute('class','tick-label');
+      txt.textContent=i===0?'60':String(i);
+      g.appendChild(txt);
+    }
+  }
+})();
+
+// ════════════════════════════════════
+//  STATE
+// ════════════════════════════════════
+let totalSec  = 60*60;   // what the user set
+let remainSec = 60*60;
+let running   = false;
+let interval  = null;
+let dragging  = false;
+
+// ════════════════════════════════════
+//  SVG HELPERS
+// ════════════════════════════════════
+function polarToCart(angleDeg){
+  const rad=(angleDeg-90)*Math.PI/180;
+  return{x:CX+R*Math.cos(rad),y:CY+R*Math.sin(rad)};
+}
+
+function buildSectorPath(seconds){
+  if(seconds<=0) return `M${CX},${CY}`;
+  if(seconds>=MAX_SEC){
+    // full circle
+    return `M${CX},${CY} m0,${-R} a${R},${R} 0 1,1 0.001,0 Z`;
+  }
+  const deg = (seconds/MAX_SEC)*360;
+  const {x,y}=polarToCart(deg);
+  const large=deg>180?1:0;
+  // start at top (12 o'clock), sweep clockwise
+  return `M${CX},${CY} L${CX},${CY-R} A${R},${R} 0 ${large},1 ${x},${y} Z`;
+}
+
+// update sector + handle ring position
+function updateFace(seconds){
+  document.getElementById('sector').setAttribute('d',buildSectorPath(seconds));
+  // clamp to 0 for full circle so handle stays at 12-o'clock
+  const deg=seconds>=MAX_SEC ? 0 : (seconds/MAX_SEC)*360;
+  const rad=(deg-90)*Math.PI/180;
+  const hx=CX+R*Math.cos(rad), hy=CY+R*Math.sin(rad);
+  document.getElementById('handle-ring').setAttribute('cx',hx);
+  document.getElementById('handle-ring').setAttribute('cy',hy);
+}
+
+// ════════════════════════════════════
+//  DISPLAY
+// ════════════════════════════════════
+function fmt(sec){
+  const m=Math.floor(sec/60),s=sec%60;
+  return`${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+}
+
+function render(){
+  document.getElementById('time-big').textContent=fmt(remainSec);
+  updateFace(remainSec);
+  const wrap=document.getElementById('timer-wrap');
+  const lbl=document.getElementById('time-label');
+  if(remainSec===0 && !running){
+    wrap.className='done';lbl.textContent='done';
+  } else if(running){
+    wrap.className='running';lbl.textContent='remaining';
+  } else {
+    wrap.className='';
+    lbl.textContent=remainSec===totalSec?'touch to set':'paused';
+  }
+}
+
+// ════════════════════════════════════
+//  TIMER TICK
+// ════════════════════════════════════
+function startTick(){
+  clearInterval(interval);
+  interval=setInterval(()=>{
+    if(remainSec<=0){
+      clearInterval(interval);running=false;remainSec=0;
+      document.getElementById('action-btn').textContent='Start';
+      document.getElementById('action-btn').className='';
+      if(Notification.permission==='granted') new Notification('Time\'s up!',{body:'Timer finished'});
+      render();return;
+    }
+    remainSec--;render();
+  },1000);
+}
+
+// ════════════════════════════════════
+//  ACTION BUTTON
+// ════════════════════════════════════
+document.getElementById('action-btn').addEventListener('click',()=>{
+  if(remainSec===0){setTime(totalSec);return;}
+  if(!running){
+    running=true;
+    document.getElementById('action-btn').textContent='Pause';
+    document.getElementById('action-btn').className='running';
+    if(Notification.permission==='default') Notification.requestPermission();
+    startTick();
+  } else {
+    running=false;clearInterval(interval);
+    document.getElementById('action-btn').textContent='Resume';
+    document.getElementById('action-btn').className='';
+  }
+  render();
+});
+
+document.getElementById('reset-btn').addEventListener('click',()=>{
+  clearInterval(interval);running=false;remainSec=totalSec;
+  document.getElementById('action-btn').textContent='Start';
+  document.getElementById('action-btn').className='';
+  render();
+});
+
+// preset buttons
+document.querySelectorAll('.pre-btn').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    clearInterval(interval);running=false;
+    document.getElementById('action-btn').textContent='Start';
+    document.getElementById('action-btn').className='';
+    const sec=parseInt(btn.dataset.min)*60;
+    setTime(sec);
+  });
+});
+
+function setTime(sec){
+  totalSec=sec;remainSec=sec;render();
+}
+
+// ════════════════════════════════════
+//  TOUCH / MOUSE DRAG
+// ════════════════════════════════════
+function getAngleFromEvent(e){
+  const wrap=document.getElementById('timer-wrap');
+  const rect=wrap.getBoundingClientRect();
+  const cx=rect.left+rect.width/2, cy=rect.top+rect.height/2;
+  const clientX=e.touches?e.touches[0].clientX:e.clientX;
+  const clientY=e.touches?e.touches[0].clientY:e.clientY;
+  // angle from 12-o'clock, clockwise, 0–360
+  let ang=Math.atan2(clientX-cx, -(clientY-cy))*180/Math.PI;
+  if(ang<0) ang+=360;
+  return ang;
+}
+
+function angleToSeconds(ang){
+  return Math.round((ang/360)*MAX_SEC);
+}
+
+function handleDragStart(e){
+  if(running) return;
+  dragging=true;
+  e.preventDefault();
+  handleDragMove(e);
+}
+function handleDragMove(e){
+  if(!dragging) return;
+  e.preventDefault();
+  const ang=getAngleFromEvent(e);
+  // snap to 30-second increments for feel
+  let sec=Math.round(angleToSeconds(ang)/30)*30;
+  if(sec<30) sec=30;
+  if(sec>MAX_SEC) sec=MAX_SEC;
+  totalSec=sec;remainSec=sec;
+  render();
+}
+function handleDragEnd(e){dragging=false;}
+
+const wrap=document.getElementById('timer-wrap');
+wrap.addEventListener('touchstart',handleDragStart,{passive:false});
+wrap.addEventListener('touchmove', handleDragMove, {passive:false});
+wrap.addEventListener('touchend',  handleDragEnd);
+wrap.addEventListener('mousedown', handleDragStart);
+window.addEventListener('mousemove', handleDragMove);
+window.addEventListener('mouseup',   handleDragEnd);
+
+// ════════════════════════════════════
+//  INIT
+// ════════════════════════════════════
+render();
+</script>
+</body>
+</html>
